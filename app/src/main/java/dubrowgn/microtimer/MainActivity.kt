@@ -10,6 +10,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -27,17 +29,15 @@ import dubrowgn.microtimer.db.Alarm
 import dubrowgn.microtimer.db.AlarmDao
 import dubrowgn.microtimer.db.Database
 
-const val alarmNoteChannel = "micro-timer.alarm"
+const val alarmNoteChannel = "micro-timer.alarm.sound"
 
 class MainActivity : Activity() {
     private lateinit var alarmDao: AlarmDao
 
-    private var duration: Dec6Duration = Dec6Duration()
     private val tickHandler: Handler = Handler(Looper.getMainLooper())
     private var expiredCount: Int = 0
 
     private lateinit var layoutAlarms: LinearLayout
-    private lateinit var lblValue: RoTimeControl
 
     private val alarmMgr
         get() = getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -99,6 +99,16 @@ class MainActivity : Activity() {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Sound and visual indicator"
+                enableVibration(false)
+                val alarmSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                setSound(
+                    alarmSoundUri,
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
             }
         )
     }
@@ -145,22 +155,18 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
 
         layoutAlarms = findViewById(R.id.layoutAlarms)
-        lblValue = findViewById(R.id.lblInput)
 
-        findViewById<Button>(R.id.btn0).setOnClickListener { onDigit(0u) }
-        findViewById<Button>(R.id.btn1).setOnClickListener { onDigit(1u) }
-        findViewById<Button>(R.id.btn2).setOnClickListener { onDigit(2u) }
-        findViewById<Button>(R.id.btn3).setOnClickListener { onDigit(3u) }
-        findViewById<Button>(R.id.btn4).setOnClickListener { onDigit(4u) }
-        findViewById<Button>(R.id.btn5).setOnClickListener { onDigit(5u) }
-        findViewById<Button>(R.id.btn6).setOnClickListener { onDigit(6u) }
-        findViewById<Button>(R.id.btn7).setOnClickListener { onDigit(7u) }
-        findViewById<Button>(R.id.btn8).setOnClickListener { onDigit(8u) }
-        findViewById<Button>(R.id.btn9).setOnClickListener { onDigit(9u) }
-        findViewById<Button>(R.id.btn00).setOnClickListener { onDigit(0u); onDigit(0u) }
-        findViewById<Button>(R.id.btnBackspace).setOnClickListener { onBackspace() }
-        findViewById<Button>(R.id.btnClear).setOnClickListener { onClear() }
-        findViewById<Button>(R.id.btnStart).setOnClickListener { createTimer() }
+        listOf(
+            5u to R.id.btn5Minutes,
+            7u to R.id.btn7Minutes,
+            10u to R.id.btn10Minutes,
+            15u to R.id.btn15Minutes,
+            20u to R.id.btn20Minutes,
+            25u to R.id.btn25Minutes,
+            30u to R.id.btn30Minutes
+        ).forEach { (minutes, buttonId) ->
+            findViewById<Button>(buttonId).setOnClickListener { createTimer(minutes) }
+        }
     }
 
     private fun loadAlarms() {
@@ -184,7 +190,7 @@ class MainActivity : Activity() {
             if (alarm.expired) {
                 expiredCount--
                 if (expiredCount == 0)
-                    Vibration.stop(this)
+                    AlarmSound.stop()
             }
 
             noteMgr.cancel(alarm.id!!.toInt())
@@ -227,7 +233,7 @@ class MainActivity : Activity() {
             debug("alarm ${tc.alarm.id} expired; expiredCount:$expiredCount")
 
             if (expiredCount == 1)
-                Vibration.start(this)
+                AlarmSound.start(this)
 
             return
         }
@@ -264,22 +270,7 @@ class MainActivity : Activity() {
         }
 
         if (expiredCount > 0)
-            Vibration.stop(this)
-    }
-
-    private fun onBackspace() {
-        duration.popDigit()
-        lblValue.setValue(if (duration.isZero) null else duration)
-    }
-
-    private fun onClear() {
-        duration.zero()
-        lblValue.setValue(null)
-    }
-
-    private fun onDigit(digit: UInt) {
-        duration.pushDigit(digit)
-        lblValue.setValue(duration)
+            AlarmSound.stop()
     }
 
     private fun createAlarmIntent(alarm: Alarm): PendingIntent {
@@ -315,17 +306,12 @@ class MainActivity : Activity() {
         alarmMgr.cancel(createAlarmIntent(alarm))
     }
 
-    private fun createTimer() {
-        debug("createTimer()")
+    private fun createTimer(minutes: UInt) {
+        debug("createTimer($minutes minutes)")
 
-        if (duration.isZero)
-            return
-
-        val remaining = duration.clone()
+        val remaining = Dec6Duration(minutes * 100u)
         val alarm = alarmDao.create(remaining)
         val tc = attachAlarm(alarm)
         tick(tc)
-
-        onClear()
     }
 }

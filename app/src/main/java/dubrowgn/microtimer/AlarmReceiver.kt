@@ -31,8 +31,6 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
 
-        Vibration.start(context)
-
         val noteMgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val id = intent.getLongExtra("id", -1)
         val name = intent.getStringExtra("name")
