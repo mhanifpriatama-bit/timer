@@ -37,17 +37,37 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.0'
-          cache-provider: basic
 
       - name: Configure Android SDK path
         run: printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
 
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+      - name: Build release APK (minified, unsigned)
+        run: gradle --no-daemon assembleRelease
 
-      - name: Upload debug APK
+      - name: Sign release APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          else
+            echo "::warning::No KEYSTORE_BASE64 secret; signing with a temporary key (updates will not install over earlier builds)."
+            KEYSTORE_PASSWORD=temporary; KEY_ALIAS=temp
+            keytool -genkeypair -keystore "$RUNNER_TEMP/release.jks" -storepass "$KEYSTORE_PASSWORD" \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=temp"
+          fi
+          mkdir -p signed
+          "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KEYSTORE_PASSWORD \
+            --ks-key-alias "$KEY_ALIAS" --out signed/micro-timer-release.apk "$RUNNER_TEMP/aligned.apk"
+          ls -l signed
+
+      - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: micro-timer-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: micro-timer-release-apk
+          path: signed/*.apk
           if-no-files-found: error
