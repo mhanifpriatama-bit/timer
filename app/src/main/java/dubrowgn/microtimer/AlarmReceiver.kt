@@ -54,6 +54,9 @@ class AlarmReceiver : BroadcastReceiver() {
             .setColor(Color.RED)
             .setFullScreenIntent(noteIntent, true)
 
-        noteMgr.notify(id.toInt(), builder.build())
+        val note = builder.build()
+        // keep repeating the channel sound until the notification is dismissed
+        note.flags = note.flags or Notification.FLAG_INSISTENT
+        noteMgr.notify(id.toInt(), note)
     }
 }

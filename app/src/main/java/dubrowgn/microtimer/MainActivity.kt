@@ -29,7 +29,7 @@ import dubrowgn.microtimer.db.Alarm
 import dubrowgn.microtimer.db.AlarmDao
 import dubrowgn.microtimer.db.Database
 
-const val alarmNoteChannel = "micro-timer.alarm.sound"
+const val alarmNoteChannel = "micro-timer.alarm.sound.v2"
 
 class MainActivity : Activity() {
     private lateinit var alarmDao: AlarmDao
@@ -92,6 +92,8 @@ class MainActivity : Activity() {
     }
 
     private fun initNotes() {
+        // channel settings are immutable once created; drop the old channel so sound settings apply
+        noteMgr.deleteNotificationChannel("micro-timer.alarm.sound")
         noteMgr.createNotificationChannel(
             NotificationChannel(
                 alarmNoteChannel,
@@ -232,8 +234,11 @@ class MainActivity : Activity() {
 
             debug("alarm ${tc.alarm.id} expired; expiredCount:$expiredCount")
 
-            if (expiredCount == 1)
+            if (expiredCount == 1) {
+                // in-app sound takes over from the looping notification sound
+                noteMgr.cancel(tc.alarm.id!!.toInt())
                 AlarmSound.start(this)
+            }
 
             return
         }
