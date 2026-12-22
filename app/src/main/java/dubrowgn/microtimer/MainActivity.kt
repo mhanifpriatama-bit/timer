@@ -29,7 +29,7 @@ import dubrowgn.microtimer.db.Alarm
 import dubrowgn.microtimer.db.AlarmDao
 import dubrowgn.microtimer.db.Database
 
-const val alarmNoteChannel = "micro-timer.alarm.sound.v2"
+const val alarmNoteChannel = "micro-timer.alarm.visual.v3"
 
 class MainActivity : Activity() {
     private lateinit var alarmDao: AlarmDao
@@ -94,6 +94,7 @@ class MainActivity : Activity() {
     private fun initNotes() {
         // channel settings are immutable once created; drop the old channel so sound settings apply
         noteMgr.deleteNotificationChannel("micro-timer.alarm.sound")
+        noteMgr.deleteNotificationChannel("micro-timer.alarm.sound.v2")
         noteMgr.createNotificationChannel(
             NotificationChannel(
                 alarmNoteChannel,
@@ -102,15 +103,7 @@ class MainActivity : Activity() {
             ).apply {
                 description = "Sound and visual indicator"
                 enableVibration(false)
-                val alarmSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                setSound(
-                    alarmSoundUri,
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
+                setSound(null, null) // sound is played by AlarmService / AlarmSound
             }
         )
     }
@@ -238,6 +231,8 @@ class MainActivity : Activity() {
                 // in-app sound takes over from the looping notification sound
                 noteMgr.cancel(tc.alarm.id!!.toInt())
                 AlarmSound.start(this)
+                // sound keeps playing (same process); release the service
+                stopService(Intent(this, AlarmService::class.java))
             }
 
             return
